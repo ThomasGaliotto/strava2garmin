@@ -143,15 +143,15 @@ Tout se règle dans `~/.config/strava2garmin/config.env` (voir
 | `SPORT_TYPES` | tous | Ex. `VirtualRide,Ride` |
 | `SKIP_DEVICES` | `Garmin` | Ignore les activités venant de ces appareils |
 | `ONLY_DEVICES` | — | Ex. `MyWhoosh` pour ne synchroniser que MyWhoosh |
-| `SPOOF_GARMIN_DEVICE` | `false` | Voir ci-dessous |
+| `SPOOF_GARMIN_DEVICE` | `true` | Voir ci-dessous |
 | `COPY_NAME` | `true` | Recopie le titre et la description Strava |
 
 ### `SPOOF_GARMIN_DEVICE`
 
 Garmin Connect ne calcule le **Training Effect**, la **charge d'entraînement** et le
 **statut d'entraînement** que pour les fichiers venant d'un appareil Garmin. Avec
-`true`, le FIT se déclare comme enregistré par un Edge 840, et la séance compte dans ces
-métriques. Avec `false` (par défaut), les données sont importées telles quelles, avec un
+`true` (par défaut), le FIT se déclare comme enregistré par un Edge 840, et la séance compte dans ces
+métriques. Avec `false`, les données sont importées telles quelles, avec un
 fabricant « développement ».
 
 ## Développement

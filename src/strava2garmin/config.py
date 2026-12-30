@@ -58,8 +58,8 @@ class Config:
     # If set, only sync activities whose device name contains one of these.
     only_devices: list[str] = field(default_factory=list)
     # Write the FIT file as if recorded by a Garmin Edge, so Garmin Connect
-    # computes Training Effect / Training Load. Off by default.
-    spoof_garmin_device: bool = False
+    # computes Training Effect / Training Load. On by default.
+    spoof_garmin_device: bool = True
     # Copy Strava name and description to the Garmin activity.
     copy_name: bool = True
 
