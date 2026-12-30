@@ -1,0 +1,10 @@
+[Unit]
+Description=Sync new Strava activities to Garmin Connect
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/strava2garmin sync
+# Config is read from ~/.config/strava2garmin/config.env
+Nice=10

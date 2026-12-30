@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+*.fit
+config.env
+.env
+strava_token.json
+garmin_tokens.json
