@@ -64,7 +64,7 @@ Strava API (OAuth officiel)          Garmin Connect
 
 ### Toutes les X minutes ?
 
-C'est un timer systemd qui lance une passe toutes les **15 minutes**. Une passe sans
+C'est un timer systemd qui lance une passe toutes les **15 minutes, de 8h à 22h** (rien la nuit). Une passe sans
 nouvelle activité ne coûte qu'un seul appel à l'API Strava, très loin des quotas
 (200 requêtes / 15 min, 2000 / jour). Les webhooks Strava demanderaient une URL publique
 permanente, ce qui est beaucoup de complexité pour un gain de quelques minutes.
@@ -118,7 +118,7 @@ strava2garmin status
 
 Pour récupérer l'historique: `strava2garmin sync --since 2026-01-01`.
 
-### 4. Automatiser (toutes les 15 min)
+### 4. Automatiser (toutes les 15 min, de 8h à 22h)
 
 ```bash
 mkdir -p ~/.config/systemd/user

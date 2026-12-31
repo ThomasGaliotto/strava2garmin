@@ -1,11 +1,13 @@
 [Unit]
-Description=Run strava2garmin every 15 minutes
+Description=Run strava2garmin every 15 minutes from 08:00 to 22:00
 
 [Timer]
-OnBootSec=2min
-OnUnitActiveSec=15min
-RandomizedDelaySec=60
-Persistent=true
+# 08:00, 08:15, ... 21:45, then a last run at 22:00.
+OnCalendar=*-*-* 08..21:00/15:00
+OnCalendar=*-*-* 22:00:00
+RandomizedDelaySec=30
+# Do not catch up missed runs at boot: they could fall outside 08:00-22:00.
+Persistent=false
 
 [Install]
 WantedBy=timers.target
