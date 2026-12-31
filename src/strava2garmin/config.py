@@ -13,6 +13,24 @@ from pathlib import Path
 
 DEFAULT_CONFIG_FILE = Path("~/.config/strava2garmin/config.env").expanduser()
 DEFAULT_DATA_DIR = Path("~/.local/share/strava2garmin").expanduser()
+CONFIG_FILE = Path(os.environ.get("STRAVA2GARMIN_CONFIG", DEFAULT_CONFIG_FILE)).expanduser()
+
+
+def set_config_values(path: Path, values: dict[str, str]) -> None:
+    """Set KEY=value lines in the env file, replacing existing keys, keeping the rest."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    remaining = dict(values)
+    out = []
+    for line in lines:
+        key = line.split("=", 1)[0].strip().lstrip("#").strip()
+        if key in remaining and "=" in line:
+            out.append(f"{key}={remaining.pop(key)}")
+        else:
+            out.append(line)
+    out.extend(f"{k}={v}" for k, v in remaining.items())
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    path.chmod(0o600)
 
 
 def _read_env_file(path: Path) -> dict[str, str]:
@@ -81,8 +99,7 @@ class Config:
 
     @classmethod
     def load(cls) -> "Config":
-        path = Path(os.environ.get("STRAVA2GARMIN_CONFIG", DEFAULT_CONFIG_FILE)).expanduser()
-        env = {**_read_env_file(path), **os.environ}
+        env = {**_read_env_file(CONFIG_FILE), **os.environ}
         cfg = cls()
         get = env.get
         cfg.strava_client_id = get("STRAVA_CLIENT_ID", "")

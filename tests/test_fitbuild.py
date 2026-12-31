@@ -139,3 +139,17 @@ def test_skip_rules():
     cfg.only_devices = ["mywhoosh"]
     assert skip_reason(cfg, {}, {"device_name": "Zwift"})
     assert skip_reason(cfg, {}, {"device_name": "MyWhoosh"}) is None
+
+
+def test_set_config_values(tmp_path):
+    from strava2garmin.config import set_config_values
+
+    f = tmp_path / "config.env"
+    f.write_text("# comment\nSTRAVA_CLIENT_ID=\nSTRAVA_CLIENT_SECRET=\n#SYNC_SINCE=2026-01-01\n")
+    set_config_values(f, {"STRAVA_CLIENT_ID": "42", "STRAVA_CLIENT_SECRET": "s3cr3t", "GARMIN_EMAIL": "a@b.c"})
+    text = f.read_text()
+    assert "STRAVA_CLIENT_ID=42\n" in text
+    assert "STRAVA_CLIENT_SECRET=s3cr3t\n" in text
+    assert "#SYNC_SINCE=2026-01-01" in text and "# comment" in text
+    assert text.endswith("GARMIN_EMAIL=a@b.c\n")
+    assert oct(f.stat().st_mode & 0o777) == "0o600"

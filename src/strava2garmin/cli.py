@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import __version__
-from .config import Config
+from .config import CONFIG_FILE, Config, set_config_values
 from .fitbuild import BuildOptions, build_fit
 from .garmin import GarminError, login_interactive
 from .state import State
@@ -22,6 +22,25 @@ from .sync import run
 def _since(value: str) -> datetime:
     d = date.fromisoformat(value)
     return datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
+
+
+def _prompt_strava_credentials(cfg: Config) -> None:
+    """Ask for the Strava API app credentials and store them in the config file."""
+    import getpass
+
+    print(
+        "Strava API credentials are not configured yet.\n"
+        "Create an app at https://www.strava.com/settings/api\n"
+        "  (Website: http://localhost, Authorization Callback Domain: localhost)\n"
+        "then copy its Client ID and Client Secret (click 'Show').\n"
+    )
+    client_id = input("Client ID: ").strip()
+    secret = getpass.getpass("Client Secret (hidden): ").strip()
+    if not client_id.isdigit() or not secret:
+        raise StravaAuthError("Client ID must be a number and Client Secret must not be empty.")
+    set_config_values(CONFIG_FILE, {"STRAVA_CLIENT_ID": client_id, "STRAVA_CLIENT_SECRET": secret})
+    cfg.strava_client_id, cfg.strava_client_secret = client_id, secret
+    print(f"Saved to {CONFIG_FILE}\n")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -61,6 +80,8 @@ def main(argv: list[str] | None = None) -> int:
     cfg.ensure_dirs()
     try:
         if args.cmd == "auth-strava":
+            if not cfg.strava_client_id or not cfg.strava_client_secret:
+                _prompt_strava_credentials(cfg)
             StravaClient(cfg.strava_client_id, cfg.strava_client_secret, cfg.strava_token_file) \
                 .authorize_interactive(cfg.strava_redirect_port)
             print("Strava connected.")

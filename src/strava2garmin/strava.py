@@ -43,7 +43,9 @@ class StravaClient:
     def __init__(self, client_id: str, client_secret: str, token_file: Path):
         if not client_id or not client_secret:
             raise StravaAuthError(
-                "STRAVA_CLIENT_ID / STRAVA_CLIENT_SECRET are not set (see README)."
+                "STRAVA_CLIENT_ID / STRAVA_CLIENT_SECRET are not set in "
+                "~/.config/strava2garmin/config.env (or $STRAVA2GARMIN_CONFIG). "
+                "Run `strava2garmin auth-strava` to enter them."
             )
         self.client_id = client_id
         self.client_secret = client_secret
