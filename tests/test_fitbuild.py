@@ -153,3 +153,24 @@ def test_set_config_values(tmp_path):
     assert "#SYNC_SINCE=2026-01-01" in text and "# comment" in text
     assert text.endswith("GARMIN_EMAIL=a@b.c\n")
     assert oct(f.stat().st_mode & 0o777) == "0o600"
+
+
+def test_find_same_session():
+    from datetime import datetime, timezone
+    from strava2garmin.garmin import GarminClient
+
+    class FakeApi:
+        def get_activities_by_date(self, lo, hi):
+            return [
+                {"activityId": 1, "startTimeGMT": "2026-12-25 19:23:32", "duration": 3906, "averageHR": 136},
+                {"activityId": 2, "startTimeGMT": "2026-12-26 11:01:48", "duration": 4091, "averageHR": 148},
+            ]
+
+    g = GarminClient.__new__(GarminClient)
+    g.api = FakeApi()
+    start = datetime(2026, 12, 25, 18, 24, 39, tzinfo=timezone.utc)
+    assert g.find_same_session(start, 3854, 137, 75)["activityId"] == 1
+    assert g.find_same_session(start, 3854, 120, 75) is None      # different HR
+    assert g.find_same_session(start, 1800, 137, 75) is None      # different duration
+    assert g.find_same_session(start, 3854, 137, 30) is None      # outside window
+    assert g.find_by_start(datetime(2026, 12, 26, 11, 1, 48, tzinfo=timezone.utc), attempts=1) == 2

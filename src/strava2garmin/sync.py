@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .config import Config
@@ -103,9 +103,27 @@ def process_one(cfg: Config, strava: StravaClient, garmin: GarminClient | None,
         return
 
     assert garmin is not None
+    start = datetime.fromtimestamp(start_epoch, timezone.utc)
+    if cfg.dedup_window_min > 0:
+        same = garmin.find_same_session(
+            start, float(detail.get("elapsed_time") or 0),
+            detail.get("average_heartrate"), cfg.dedup_window_min,
+        )
+        if same:
+            log.info("Already on Garmin: %s matches \"%s\" (%s)", label,
+                     same.get("activityName"), same.get("activityId"))
+            report.duplicates.append(label)
+            state.record(sid, "duplicate", start_epoch, garmin_id=same.get("activityId"),
+                         reason=f"same session as Garmin activity {same.get('activityId')}")
+            path.unlink(missing_ok=True)
+            return
+
     result = garmin.import_fit(path)
     if result.status == "uploaded":
-        log.info("Uploaded %s -> Garmin %s", label, result.garmin_id or "(processing)")
+        if not result.garmin_id:
+            # Garmin processes imports asynchronously; wait for the id.
+            result.garmin_id = garmin.find_by_start(start)
+        log.info("Uploaded %s -> Garmin %s", label, result.garmin_id or "(still processing)")
         report.uploaded.append(label)
         if cfg.copy_name and result.garmin_id:
             garmin.set_metadata(result.garmin_id, detail.get("name") or "", detail.get("description") or "")

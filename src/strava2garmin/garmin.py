@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import getpass
 import logging
+import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +63,16 @@ def login_interactive(email: str, token_dir: Path) -> None:
         log.debug("Could not check upload consent: %s", e)
 
 
+def _garmin_start(activity: dict[str, Any]) -> datetime | None:
+    raw = activity.get("startTimeGMT")
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw.replace(" ", "T")).replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
 def _dump(api: Garmin, token_dir: Path) -> None:
     try:
         api.client.dump(str(token_dir))
@@ -114,6 +126,51 @@ class GarminClient:
             return ImportResult("failed", message=text)
         # Accepted but processed asynchronously: no id yet.
         return ImportResult("uploaded")
+
+    def activities_around(self, start: datetime, days: int = 1) -> list[dict[str, Any]]:
+        """Garmin activities from ``days`` before to ``days`` after ``start``."""
+        lo = (start - timedelta(days=days)).date().isoformat()
+        hi = (start + timedelta(days=days)).date().isoformat()
+        try:
+            return self.api.get_activities_by_date(lo, hi) or []
+        except GarminConnectTooManyRequestsError as e:
+            raise GarminTransientError(str(e)) from e
+        except GarminConnectConnectionError as e:
+            raise GarminTransientError(f"Could not list Garmin activities: {e}") from e
+
+    def find_same_session(self, start: datetime, duration_s: float, avg_hr: float | None,
+                          window_min: int) -> dict[str, Any] | None:
+        """Find an existing Garmin activity that is very likely the same workout.
+
+        Indoor apps and watches often disagree on the start time (MyWhoosh can be
+        off by an hour), so this matches on a start window plus similar
+        duration and average heart rate rather than on the exact start.
+        """
+        for a in self.activities_around(start):
+            a_start = _garmin_start(a)
+            if a_start is None:
+                continue
+            if abs((a_start - start).total_seconds()) > window_min * 60:
+                continue
+            a_dur = a.get("duration") or a.get("elapsedDuration") or 0
+            if not a_dur or abs(a_dur - duration_s) > 0.1 * max(a_dur, duration_s):
+                continue
+            a_hr = a.get("averageHR")
+            if avg_hr and a_hr and abs(a_hr - avg_hr) > 5:
+                continue
+            return a
+        return None
+
+    def find_by_start(self, start: datetime, attempts: int = 10, delay_s: float = 3.0) -> int | None:
+        """Wait for an asynchronously imported activity to appear; return its id."""
+        for i in range(attempts):
+            for a in self.activities_around(start, days=0):
+                a_start = _garmin_start(a)
+                if a_start is not None and abs((a_start - start).total_seconds()) <= 2:
+                    return int(a["activityId"])
+            if i < attempts - 1:
+                time.sleep(delay_s)
+        return None
 
     def set_metadata(self, garmin_id: int, name: str, description: str) -> None:
         try:

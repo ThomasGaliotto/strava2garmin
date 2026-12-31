@@ -80,6 +80,10 @@ class Config:
     spoof_garmin_device: bool = True
     # Copy Strava name and description to the Garmin activity.
     copy_name: bool = True
+    # Skip the upload when Garmin already has the same workout (e.g. also
+    # recorded on the watch): start within this many minutes, similar duration
+    # and average HR. 0 disables the check.
+    dedup_window_min: int = 75
 
     @property
     def strava_token_file(self) -> Path:
@@ -122,6 +126,8 @@ class Config:
             cfg.only_devices = _split(env["ONLY_DEVICES"])
         if "SPOOF_GARMIN_DEVICE" in env:
             cfg.spoof_garmin_device = _bool(env["SPOOF_GARMIN_DEVICE"])
+        if get("DEDUP_WINDOW_MIN"):
+            cfg.dedup_window_min = int(get("DEDUP_WINDOW_MIN"))
         if "COPY_NAME" in env:
             cfg.copy_name = _bool(env["COPY_NAME"])
         return cfg
