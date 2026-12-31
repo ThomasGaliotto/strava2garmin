@@ -65,16 +65,10 @@ Strava API (official OAuth)          Garmin Connect
 
 ### How often?
 
-Two complementary triggers:
-
-- **Webhook (instant, optional):** Strava notifies the tool as soon as an activity is
-  created, and it is synced within about 20 seconds. Renaming an activity on Strava also
-  renames it on Garmin.
-- **Timer (safety net):** a systemd timer runs a sync **every 15 minutes from 8:00 to
-  22:00** and catches anything a webhook missed. A run with no new activity costs a single
-  Strava API call, far below the limits (200 requests / 15 min, 2,000 / day).
-
-A lock file makes sure the two never sync at the same time.
+A systemd timer runs a sync **every 15 minutes from 8:00 to 22:00** (nothing at night). A
+run with no new activity costs a single Strava API call, far below the limits
+(200 requests / 15 min, 2,000 / day). Strava webhooks would need a permanent public URL,
+which is a lot of complexity to save a few minutes.
 
 ## Installation
 
@@ -134,33 +128,6 @@ journalctl --user -u strava2garmin -f   # logs
 Edit `OnCalendar=` in `strava2garmin.timer` to change the schedule. Without systemd
 (Docker, Windows, macOS), `strava2garmin watch --interval 15` does the same in a loop.
 
-### 5. Instant sync with the Strava webhook (optional)
-
-Strava must be able to reach the receiver over **plain `https://` with no port**: it
-rejects callback URLs like `https://host:8443/…`. Tailscale Funnel's 8443/10000 ports
-therefore don't work for this.
-
-By default `strava2garmin serve` starts a
-[Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
-(needs `cloudflared` on the `PATH` or in `~/.local/bin`). The tunnel URL changes on every
-restart, so the tool re-subscribes the Strava webhook each time it starts. Events missed
-during a restart are caught by the timer.
-
-```bash
-cp systemd/strava2garmin-webhook.service ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now strava2garmin-webhook.service
-journalctl --user -u strava2garmin-webhook -f
-strava2garmin webhook status    # current Strava subscription
-```
-
-If you have a stable public URL (a named Cloudflare tunnel, a reverse proxy), set
-`WEBHOOK_TUNNEL=none` and `WEBHOOK_PUBLIC_URL=https://your.domain` instead.
-
-The receiver only listens on `127.0.0.1:8480`. Strava events are not signed, so it only
-accepts events carrying its own subscription id, and an event only triggers a sync of
-your own activity through your own Strava token.
-
 ## Configuration
 
 Everything lives in `~/.config/strava2garmin/config.env` (see
@@ -173,9 +140,6 @@ Everything lives in `~/.config/strava2garmin/config.env` (see
 | `SKIP_DEVICES` | `Garmin` | Skip activities recorded by these devices |
 | `ONLY_DEVICES` | — | e.g. `MyWhoosh` to sync only MyWhoosh |
 | `DEDUP_WINDOW_MIN` | `75` | Start-time window for duplicate detection (0 = off) |
-| `WEBHOOK_TUNNEL` | `cloudflared` | `cloudflared` quick tunnel, or `none` |
-| `WEBHOOK_PUBLIC_URL` | — | Stable https URL (no port) when `WEBHOOK_TUNNEL=none` |
-| `WEBHOOK_PORT` | `8480` | Local port of the webhook receiver |
 | `SPOOF_GARMIN_DEVICE` | `true` | See below |
 | `COPY_NAME` | `true` | Copy the Strava title and description |
 

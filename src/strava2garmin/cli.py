@@ -67,14 +67,6 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("status", help="show sync state")
 
-    sub.add_parser("serve", help="run the Strava webhook receiver (instant sync)")
-    wh = sub.add_parser("webhook", help="manage the Strava webhook subscription")
-    wh_sub = wh.add_subparsers(dest="wh_cmd", required=True)
-    whs = wh_sub.add_parser("subscribe", help="subscribe (the serve process must be reachable)")
-    whs.add_argument("--url", required=True, help="public base URL, e.g. https://host.ts.net:10000")
-    wh_sub.add_parser("unsubscribe", help="delete the subscription")
-    wh_sub.add_parser("status", help="show the current subscription")
-
     args = p.parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
@@ -118,18 +110,6 @@ def main(argv: list[str] | None = None) -> int:
             out = args.output or Path(f"strava_{args.id}.fit")
             out.write_bytes(data)
             print(f"Wrote {out} ({len(data)} bytes)")
-        elif args.cmd == "serve":
-            from .webhook import serve
-            serve(cfg)
-        elif args.cmd == "webhook":
-            from . import webhook
-            if args.wh_cmd == "subscribe":
-                sub = webhook.subscribe(cfg, args.url)
-                print(f"Subscribed (id {sub.get('id')}): {sub['callback_url']}")
-            elif args.wh_cmd == "unsubscribe":
-                print(f"Removed subscriptions: {webhook.unsubscribe(cfg) or 'none'}")
-            else:
-                print(json.dumps(webhook.status(cfg), indent=2))
         elif args.cmd == "status":
             st = State(cfg.state_file)
             counts: dict[str, int] = {}

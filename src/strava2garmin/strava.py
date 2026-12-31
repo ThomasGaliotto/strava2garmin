@@ -197,30 +197,6 @@ class StravaClient:
                 return
             page += 1
 
-    # ---- Webhook subscriptions (authenticated with the app credentials) ----
-
-    def _app_request(self, method: str, path: str, **data: Any) -> Any:
-        creds = {"client_id": self.client_id, "client_secret": self.client_secret, **data}
-        # Strava expects a form body for POST and query parameters for GET/DELETE.
-        if method == "POST":
-            resp = self.session.post(API + path, data=creds, timeout=30)
-        else:
-            resp = self.session.request(method, API + path, params=creds, timeout=30)
-        if resp.status_code >= 400:
-            raise StravaError(f"{method} {path} failed ({resp.status_code}): {resp.text[:300]}")
-        return resp.json() if resp.content else None
-
-    def list_subscriptions(self) -> list[dict[str, Any]]:
-        return self._app_request("GET", "/push_subscriptions") or []
-
-    def create_subscription(self, callback_url: str, verify_token: str) -> dict[str, Any]:
-        """Strava validates ``callback_url`` with a GET before answering."""
-        return self._app_request("POST", "/push_subscriptions",
-                                 callback_url=callback_url, verify_token=verify_token)
-
-    def delete_subscription(self, subscription_id: int) -> None:
-        self._app_request("DELETE", f"/push_subscriptions/{subscription_id}")
-
     def get_activity(self, activity_id: int) -> dict[str, Any]:
         return self._get(f"/activities/{activity_id}", include_all_efforts="false")
 
