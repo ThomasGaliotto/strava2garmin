@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import logging
+import select
+import sys
 import threading
 import time
 import webbrowser
@@ -96,10 +98,15 @@ class StravaClient:
             pass
         print("Waiting for the redirect (or paste the full redirected URL here)...")
         # Allow headless use: the user can paste the redirect URL instead.
-        paste_thread = threading.Thread(target=self._read_pasted_url, args=(result, done), daemon=True)
-        paste_thread.start()
-        done.wait()
-        server.shutdown()
+        # Poll stdin with select() rather than a blocking input() thread, which
+        # would keep the process from exiting once the browser redirect arrives.
+        try:
+            while not done.wait(0.3):
+                if sys.stdin.isatty() and select.select([sys.stdin], [], [], 0)[0]:
+                    self._parse_pasted_url(sys.stdin.readline(), result, done)
+        finally:
+            server.shutdown()
+            server.server_close()
 
         if "code" not in result:
             raise StravaAuthError(f"Authorization failed: {result.get('error')}")
@@ -108,12 +115,8 @@ class StravaClient:
         return self.exchange_code(result["code"])
 
     @staticmethod
-    def _read_pasted_url(result: dict[str, str], done: threading.Event) -> None:
-        try:
-            line = input().strip()
-        except EOFError:
-            return
-        qs = parse_qs(urlparse(line).query)
+    def _parse_pasted_url(line: str, result: dict[str, str], done: threading.Event) -> None:
+        qs = parse_qs(urlparse(line.strip()).query)
         if "code" in qs and not done.is_set():
             result["code"] = qs["code"][0]
             result["scope"] = qs.get("scope", [""])[0]
