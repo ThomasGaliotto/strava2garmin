@@ -72,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
         datefmt="%H:%M:%S",
+        force=True,  # a dependency installs a WARNING-level root handler on import
     )
     for noisy in ("urllib3", "garminconnect", "curl_cffi"):
         logging.getLogger(noisy).setLevel(logging.WARNING if not args.verbose else logging.DEBUG)
