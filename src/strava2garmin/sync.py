@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import fcntl
 import logging
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Iterator
 
 from .config import Config
 from .fitbuild import BuildOptions, NoDataError, build_fit
@@ -140,10 +142,32 @@ def process_one(cfg: Config, strava: StravaClient, garmin: GarminClient | None,
         state.record(sid, "error", start_epoch, error=result.message)
 
 
+@contextmanager
+def sync_lock(cfg: Config) -> Iterator[None]:
+    """Serialize syncs between the timer and the webhook server."""
+    cfg.data_dir.mkdir(parents=True, exist_ok=True)
+    with open(cfg.data_dir / "sync.lock", "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
 def run(cfg: Config, since: datetime | None = None, only_id: int | None = None,
         dry_run: bool = False, force: bool = False) -> Report:
+    with sync_lock(cfg):
+        return _run(cfg, since, only_id, dry_run, force)
+
+
+def _run(cfg: Config, since: datetime | None, only_id: int | None,
+         dry_run: bool, force: bool) -> Report:
     cfg.ensure_dirs()
     state = State(cfg.state_file)
+    if only_id is not None and not force and state.is_done(only_id):
+        log.info("Strava activity %s already handled (%s)", only_id,
+                 state.activities[str(only_id)]["status"])
+        return Report()
     strava = StravaClient(cfg.strava_client_id, cfg.strava_client_secret, cfg.strava_token_file)
     garmin = None if dry_run else GarminClient(cfg.garmin_token_dir)
     report = Report()

@@ -84,6 +84,13 @@ class Config:
     # recorded on the watch): start within this many minutes, similar duration
     # and average HR. 0 disables the check.
     dedup_window_min: int = 75
+    # Local port of the webhook receiver (`strava2garmin serve`).
+    webhook_port: int = 8480
+    # How Strava reaches the receiver. "cloudflared": start a Cloudflare quick
+    # tunnel and (re)subscribe at every start. "none": use WEBHOOK_PUBLIC_URL
+    # (must be https without a port: Strava rejects URLs with a port).
+    webhook_tunnel: str = "cloudflared"
+    webhook_public_url: str = ""
 
     @property
     def strava_token_file(self) -> Path:
@@ -126,6 +133,12 @@ class Config:
             cfg.only_devices = _split(env["ONLY_DEVICES"])
         if "SPOOF_GARMIN_DEVICE" in env:
             cfg.spoof_garmin_device = _bool(env["SPOOF_GARMIN_DEVICE"])
+        if get("WEBHOOK_PORT"):
+            cfg.webhook_port = int(get("WEBHOOK_PORT"))
+        if get("WEBHOOK_TUNNEL"):
+            cfg.webhook_tunnel = get("WEBHOOK_TUNNEL").strip().lower()
+        if get("WEBHOOK_PUBLIC_URL"):
+            cfg.webhook_public_url = get("WEBHOOK_PUBLIC_URL")
         if get("DEDUP_WINDOW_MIN"):
             cfg.dedup_window_min = int(get("DEDUP_WINDOW_MIN"))
         if "COPY_NAME" in env:

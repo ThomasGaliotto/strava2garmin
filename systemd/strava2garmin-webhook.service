@@ -1,0 +1,13 @@
+[Unit]
+Description=strava2garmin webhook receiver (instant Strava -> Garmin sync)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/strava2garmin serve
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
