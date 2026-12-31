@@ -67,8 +67,29 @@ Strava API (official OAuth)          Garmin Connect
 
 A systemd timer runs a sync **every 15 minutes from 8:00 to 22:00** (nothing at night). A
 run with no new activity costs a single Strava API call, far below the limits
-(200 requests / 15 min, 2,000 / day). Strava webhooks would need a permanent public URL,
-which is a lot of complexity to save a few minutes.
+(200 requests / 15 min, 2,000 / day).
+
+### Why no Strava webhook?
+
+Strava has a [Webhook Events API](https://developers.strava.com/docs/webhooks/) that would
+make the sync instant. I tried it and dropped it:
+
+- **Strava rejects callback URLs that contain a port.** Subscribing with
+  `https://<machine>.ts.net:10000/strava/webhook` fails right away with
+  `400 Bad Request` (`"field":"bad","code":"request"`). Strava never even calls the URL to
+  validate it. The same endpoint behind a plain `https://…trycloudflare.com` URL (port
+  443) is accepted immediately.
+- **So Tailscale Funnel can't be used.** Funnel only exposes ports 443, 8443 and 10000.
+  8443 and 10000 carry a port in the URL, and on my machine 443 serves another app that
+  must stay tailnet-only (Funnel opens a whole port, not a single path).
+- **A Cloudflare quick tunnel works, but its URL changes on every restart.** The Strava
+  subscription then has to be recreated each time, and the machine has to expose a
+  public endpoint permanently.
+
+For a few minutes of latency, that's not worth it: polling every 15 minutes is simpler
+and has nothing exposed to the internet. If you have a stable `https://` URL without a
+port (a named Cloudflare tunnel on your own domain, a reverse proxy on 443), a webhook is
+a reasonable addition.
 
 ## Installation
 
