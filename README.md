@@ -1,77 +1,78 @@
 # strava2garmin
 
-Synchronise automatiquement mes activités **Strava** (MyWhoosh, Zwift, Rouvy, etc.) vers
-**Garmin Connect**, avec toutes les données: GPS, altitude, vitesse, fréquence cardiaque,
-cadence, puissance, température, tours, et les résumés (NP, travail, calories, dénivelé).
+Automatically syncs my **Strava** activities (MyWhoosh, Zwift, Rouvy, etc.) to
+**Garmin Connect**, with all the data: GPS, altitude, speed, heart rate, cadence, power,
+temperature, laps, and summaries (NP, work, calories, elevation gain).
 
-## Pourquoi je fais ça
+## Why I built this
 
-Je roule en indoor sur **MyWhoosh**, qui envoie mes séances sur Strava, mais **pas sur
-Garmin Connect**. Résultat: dans Garmin, mes séances home-trainer n'existent pas. Ma
-charge d'entraînement, mon statut d'entraînement, ma récupération et mon historique sont
-donc faux, alors qu'une bonne partie de mon volume se fait sur MyWhoosh.
+I ride indoors on **MyWhoosh**, which uploads my workouts to Strava but **not to Garmin
+Connect**. So in Garmin my trainer sessions simply don't exist. My training load, training
+status, recovery and history end up wrong, even though a large part of my volume happens
+on MyWhoosh.
 
-Les solutions existantes ne me convenaient pas:
+The existing options didn't work for me:
 
-- **Export manuel** (GPX depuis Strava, puis import dans Garmin): c'est fastidieux, et le
-  GPX de Strava ne contient pas la puissance ni la cadence.
-- [mywoosh2garmin](https://github.com/jdelrue/mywoosh2garmin): il passe par l'API privée
-  de MyWhoosh et ne gère pas le MFA Garmin.
+- **Manual export** (GPX from Strava, then import into Garmin): tedious, and Strava's GPX
+  export drops power and cadence.
+- [mywoosh2garmin](https://github.com/jdelrue/mywoosh2garmin): relies on MyWhoosh's
+  private API and doesn't support Garmin MFA.
 - [strava-activities-bulk-exporter-for-garmin-connect](https://github.com/ZeanQin/strava-activities-bulk-exporter-for-garmin-connect):
-  il fait du scraping avec un cookie de navigateur, ne sort que du GPX et n'envoie rien
-  vers Garmin.
-- Les scripts basés sur `garth` ne marchent plus: la lib est
-  [dépréciée](https://github.com/matin/garth) depuis que Garmin a changé son
-  authentification.
+  scrapes Strava with a browser cookie, only produces GPX, and doesn't upload anything to
+  Garmin.
+- Scripts built on `garth` no longer work: the library is
+  [deprecated](https://github.com/matin/garth) since Garmin changed its authentication.
 
-J'ai donc écrit un outil propre et simple. Strava sert de point central (tout y arrive
-déjà), et l'outil tourne tout seul toutes les 15 minutes.
+So I wrote a small, clean tool. Strava is the hub (everything already lands there), and
+the tool runs on its own every 15 minutes.
 
-## Comment ça marche
+## How it works
 
 ```
-Strava API (OAuth officiel)          Garmin Connect
-  ├─ liste des nouvelles activités       ▲
-  ├─ détail (nom, tours, calories…)      │ import du .fit (python-garminconnect)
-  └─ streams (1 Hz: GPS, FC, W, rpm…)    │
-            └──► reconstruction d'un vrai fichier FIT ──┘
+Strava API (official OAuth)          Garmin Connect
+  ├─ list new activities                 ▲
+  ├─ details (name, laps, calories…)     │ .fit import (python-garminconnect)
+  └─ streams (1 Hz: GPS, HR, W, rpm…)    │
+            └──► rebuild a real FIT file ──────┘
 ```
 
-1. L'API Strava ne donne pas le fichier d'origine, mais elle donne **tous les canaux
-   enregistrés** sous forme de *streams*. L'outil reconstruit à partir d'eux un fichier
-   FIT d'activité complet:
-   - les records seconde par seconde;
-   - les événements timer (pauses);
-   - les tours Strava;
-   - une session avec moyennes et max (FC, puissance, cadence, vitesse), puissance
-     normalisée, travail (kJ), calories et dénivelé;
-   - le bon sport et le bon sous-sport (une `VirtualRide` devient
-     *cycling / virtual_activity*).
+1. The Strava API doesn't hand out the original file, but it does expose **every recorded
+   channel** as *streams*. The tool rebuilds a complete FIT activity file from them:
+   - per-second records;
+   - timer events (pauses);
+   - Strava laps;
+   - a session with averages and maxima (HR, power, cadence, speed), normalized power,
+     work (kJ), calories and elevation gain;
+   - the right sport and sub-sport (a `VirtualRide` becomes *cycling / virtual_activity*).
 
-   Les moyennes sont recalculées à partir des données (les FIT MyWhoosh les laissent
-   souvent vides), et la température fictive des plateformes indoor est supprimée.
-2. Le FIT est envoyé avec l'endpoint **import** de Garmin. Garmin le traite comme un
-   import et **ne le renvoie pas vers Strava**, ce qui évite les boucles et les doublons.
-3. Le nom et la description Strava sont recopiés sur l'activité Garmin.
-4. Un fichier d'état retient ce qui a déjà été traité. Si Garmin répond « Duplicate
-   Activity », l'activité est simplement marquée comme déjà présente.
+   Averages are recomputed from the data (MyWhoosh FIT files often leave them empty), and
+   the fake temperature written by indoor platforms is dropped.
+2. Before uploading, the tool checks whether Garmin **already has the same workout**, for
+   example because it was also recorded on the watch. It matches on a start time within
+   ±75 min, a similar duration and the same average heart rate, because MyWhoosh start
+   times can be off by an hour.
+3. The FIT is sent through Garmin's **import** endpoint. Garmin treats it as an import and
+   **does not push it back to Strava**, which avoids loops and duplicates.
+4. Once Garmin has processed the import, the Strava name and description are copied to
+   the Garmin activity.
+5. A state file remembers what has already been handled.
 
-**Ce qui n'est pas synchronisé:**
+**What is not synced:**
 
-- les activités enregistrées par une montre ou un compteur Garmin, qui sont déjà dans
-  Garmin Connect (filtre `SKIP_DEVICES`);
-- les saisies manuelles Strava, qui n'ont aucune donnée enregistrée.
+- activities recorded by a Garmin watch or bike computer, which are already in Garmin
+  Connect (`SKIP_DEVICES` filter);
+- manual Strava entries, which have no recorded data.
 
-### Toutes les X minutes ?
+### How often?
 
-C'est un timer systemd qui lance une passe toutes les **15 minutes, de 8h à 22h** (rien la nuit). Une passe sans
-nouvelle activité ne coûte qu'un seul appel à l'API Strava, très loin des quotas
-(200 requêtes / 15 min, 2000 / jour). Les webhooks Strava demanderaient une URL publique
-permanente, ce qui est beaucoup de complexité pour un gain de quelques minutes.
+A systemd timer runs a sync **every 15 minutes from 8:00 to 22:00** (nothing at night). A
+run with no new activity costs a single Strava API call, far below the limits
+(200 requests / 15 min, 2,000 / day). Strava webhooks would need a permanent public URL,
+which is a lot of complexity to save a few minutes.
 
 ## Installation
 
-Il faut Python ≥ 3.12 et [uv](https://docs.astral.sh/uv/).
+Requires Python ≥ 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/ThomasGaliotto/strava2garmin.git
@@ -79,101 +80,101 @@ cd strava2garmin
 uv tool install .
 ```
 
-### 1. Créer une application API Strava (gratuit, 2 min)
+### 1. Create a Strava API application (free, 2 min)
 
-Sur <https://www.strava.com/settings/api>:
-- *Application Name*: ce que tu veux (ex. `strava2garmin perso`)
+At <https://www.strava.com/settings/api>:
+- *Application Name*: anything (e.g. `strava2garmin personal`)
 - *Website*: `http://localhost`
 - *Authorization Callback Domain*: `localhost`
 
-Note ensuite le **Client ID** et le **Client Secret**.
+Then note the **Client ID** and **Client Secret** (click "Show").
+
+### 2. Connect your accounts (once)
 
 ```bash
-mkdir -p ~/.config/strava2garmin
-cp config.env.example ~/.config/strava2garmin/config.env
-chmod 600 ~/.config/strava2garmin/config.env
-# puis remplis STRAVA_CLIENT_ID et STRAVA_CLIENT_SECRET
+strava2garmin auth-strava   # asks for Client ID/Secret if missing, then opens the browser
+strava2garmin auth-garmin   # email + password + MFA code if enabled
 ```
 
-### 2. Connecter les comptes (une seule fois)
+`auth-strava` stores the Client ID and Secret in `~/.config/strava2garmin/config.env`. You
+can also fill that file yourself from [`config.env.example`](config.env.example).
+
+The Garmin password is never stored: only session tokens are, in
+`~/.local/share/strava2garmin/` (mode 600). On a machine without a browser, paste the
+`http://localhost:8721/callback?code=…` URL that Strava redirects you to into the terminal.
+
+### 3. Try it
 
 ```bash
-strava2garmin auth-strava   # ouvre le navigateur, autorise "activity:read_all"
-strava2garmin auth-garmin   # email + mot de passe + code MFA si activé
-```
-
-Le mot de passe Garmin n'est jamais enregistré: seuls les jetons de session le sont, dans
-`~/.local/share/strava2garmin/` (droits 600). Si la machine n'a pas de navigateur, colle
-dans le terminal l'URL `http://localhost:8721/callback?code=…` vers laquelle Strava te
-redirige.
-
-### 3. Tester
-
-```bash
-strava2garmin sync --dry-run              # construit les FIT sans rien envoyer
-strava2garmin export 1234567890 -o a.fit  # exporte une activité précise en FIT
-strava2garmin sync                        # envoie pour de vrai
+strava2garmin sync --dry-run              # build FIT files without uploading
+strava2garmin export 1234567890 -o a.fit  # export one activity as FIT
+strava2garmin sync                        # upload for real
 strava2garmin status
 ```
 
-Pour récupérer l'historique: `strava2garmin sync --since 2026-01-01`.
+To backfill history: `strava2garmin sync --since 2026-01-01`.
 
-### 4. Automatiser (toutes les 15 min, de 8h à 22h)
+### 4. Automate (every 15 min, 8:00–22:00)
 
 ```bash
 mkdir -p ~/.config/systemd/user
 cp systemd/strava2garmin.{service,timer} ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now strava2garmin.timer
-loginctl enable-linger "$USER"          # pour que ça tourne même sans session ouverte
+loginctl enable-linger "$USER"          # keep running without an open session
 journalctl --user -u strava2garmin -f   # logs
 ```
 
-Sans systemd (Docker, Windows, Mac), `strava2garmin watch --interval 15` fait la même
-chose en boucle.
+Edit `OnCalendar=` in `strava2garmin.timer` to change the schedule. Without systemd
+(Docker, Windows, macOS), `strava2garmin watch --interval 15` does the same in a loop.
 
 ## Configuration
 
-Tout se règle dans `~/.config/strava2garmin/config.env` (voir
+Everything lives in `~/.config/strava2garmin/config.env` (see
 [`config.env.example`](config.env.example)):
 
-| Variable | Défaut | Rôle |
+| Variable | Default | Purpose |
 |---|---|---|
-| `SYNC_SINCE` | il y a 7 jours | Ne pas remonter avant cette date |
-| `SPORT_TYPES` | tous | Ex. `VirtualRide,Ride` |
-| `SKIP_DEVICES` | `Garmin` | Ignore les activités venant de ces appareils |
-| `ONLY_DEVICES` | — | Ex. `MyWhoosh` pour ne synchroniser que MyWhoosh |
-| `SPOOF_GARMIN_DEVICE` | `true` | Voir ci-dessous |
-| `COPY_NAME` | `true` | Recopie le titre et la description Strava |
+| `SYNC_SINCE` | 7 days ago | Never go back before this date |
+| `SPORT_TYPES` | all | e.g. `VirtualRide,Ride` |
+| `SKIP_DEVICES` | `Garmin` | Skip activities recorded by these devices |
+| `ONLY_DEVICES` | — | e.g. `MyWhoosh` to sync only MyWhoosh |
+| `DEDUP_WINDOW_MIN` | `75` | Start-time window for duplicate detection (0 = off) |
+| `SPOOF_GARMIN_DEVICE` | `true` | See below |
+| `COPY_NAME` | `true` | Copy the Strava title and description |
 
 ### `SPOOF_GARMIN_DEVICE`
 
-Garmin Connect ne calcule le **Training Effect**, la **charge d'entraînement** et le
-**statut d'entraînement** que pour les fichiers venant d'un appareil Garmin. Avec
-`true` (par défaut), le FIT se déclare comme enregistré par un Edge 840, et la séance compte dans ces
-métriques. Avec `false`, les données sont importées telles quelles, avec un
-fabricant « développement ».
+With `true` (default), the FIT file claims to be recorded by a Garmin Edge 840, the same
+trick other sync tools use in the hope that Garmin Connect computes **Training Effect**,
+**training load** and **training status**. With `false`, the data is imported as is, with
+a "development" manufacturer.
 
-## Développement
+**In practice, Garmin Connect did not compute Training Effect or load for these imports
+in my tests**, even with this option on. The raw data (power, HR, etc.) is all there, but
+these sessions don't feed Garmin's training status yet.
+
+## Development
 
 ```bash
 uv venv && uv pip install -e '.[dev]'
 .venv/bin/pytest
 ```
 
-Les tests vérifient chaque FIT généré avec le décodeur officiel Garmin
-(`garmin-fit-sdk`): intégrité, CRC, et contenu des records, tours, session et événements.
+The tests check every generated FIT file with Garmin's official decoder
+(`garmin-fit-sdk`): integrity, CRC, and the content of records, laps, session and events.
 
-## Limites
+## Limitations
 
-- L'API Strava fournit les streams, pas le fichier d'origine. Les données exotiques
-  (équilibre G/D, dynamique de pédalage) ne passent donc pas.
-- L'auth Garmin utilise [python-garminconnect](https://github.com/cyberjunky/python-garminconnect),
-  une bibliothèque non officielle: si Garmin change encore son login, il faudra la mettre
-  à jour (`uv tool upgrade strava2garmin`).
-- C'est un usage personnel de mes propres données. Respecte les
-  [conditions de l'API Strava](https://www.strava.com/legal/api).
+- The Strava API provides streams, not the original file, so exotic channels (L/R
+  balance, cycling dynamics) don't come through.
+- Garmin auth uses [python-garminconnect](https://github.com/cyberjunky/python-garminconnect),
+  an unofficial library: if Garmin changes its login again, it will need an update
+  (`uv tool upgrade strava2garmin`).
+- Training Effect / load are not computed by Garmin for imported files (see above).
+- This is personal use of my own data. Respect the
+  [Strava API terms](https://www.strava.com/legal/api).
 
-## Licence
+## License
 
 MIT
